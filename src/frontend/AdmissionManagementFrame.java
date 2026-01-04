@@ -11,24 +11,25 @@ public class AdmissionManagementFrame extends JFrame {
     private DefaultTableModel tableModel;
     private JTextField nameField, emailField, contactField, courseField, idField;
     private JComboBox<String> statusCombo;
+    private JCheckBox docVerified;
 
     public AdmissionManagementFrame() {
-        setTitle("Admission Management - CMS Admin");
-        setSize(1000, 600);
+        setTitle("Admission Lifecycle Management - CMS");
+        setSize(1100, 650);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
 
         JPanel topPanel = new JPanel();
-        topPanel.setBackground(new Color(60, 63, 65));
-        JLabel headerLabel = new JLabel("ADMISSION REQUESTS");
+        topPanel.setBackground(new Color(45, 52, 54));
+        JLabel headerLabel = new JLabel("STUDENT ADMISSION PIPELINE");
         headerLabel.setForeground(Color.WHITE);
-        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
         topPanel.add(headerLabel);
         add(topPanel, BorderLayout.NORTH);
 
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setPreferredSize(new Dimension(350, 600));
-        formPanel.setBorder(BorderFactory.createTitledBorder("Request Details"));
+        formPanel.setPreferredSize(new Dimension(380, 650));
+        formPanel.setBorder(BorderFactory.createTitledBorder("Application Processing"));
         GridBagConstraints g = new GridBagConstraints();
         g.fill = GridBagConstraints.HORIZONTAL;
         g.insets = new Insets(5, 15, 5, 15);
@@ -49,37 +50,42 @@ public class AdmissionManagementFrame extends JFrame {
         formPanel.add(nameField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Email:"), g);
+        formPanel.add(new JLabel("Email Address:"), g);
         emailField = new JTextField();
         g.gridy = row++;
         formPanel.add(emailField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Contact:"), g);
+        formPanel.add(new JLabel("Contact Number:"), g);
         contactField = new JTextField();
         g.gridy = row++;
         formPanel.add(contactField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Course:"), g);
+        formPanel.add(new JLabel("Interested Course:"), g);
         courseField = new JTextField();
         g.gridy = row++;
         formPanel.add(courseField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Status:"), g);
+        formPanel.add(new JLabel("Verification Status:"), g);
+        docVerified = new JCheckBox("Documents Verified");
+        g.gridy = row++;
+        formPanel.add(docVerified, g);
+
+        g.gridy = row++;
+        formPanel.add(new JLabel("Admission Status:"), g);
         statusCombo = new JComboBox<>(new String[] { "Pending", "Approved", "Rejected" });
         g.gridy = row++;
         formPanel.add(statusCombo, g);
 
-        // Updated Button Panel: Only Submit, Delete, Clear, Back
         JPanel btnPanel = new JPanel(new GridLayout(2, 2, 10, 10));
         JButton submitBtn = new JButton("Submit");
         JButton deleteBtn = new JButton("Delete");
         JButton clearBtn = new JButton("Clear");
         JButton backBtn = new JButton("Back");
 
-        submitBtn.addActionListener(e -> submitData());
+        submitBtn.addActionListener(e -> finalizeAdmission());
         deleteBtn.addActionListener(e -> deleteRequest());
         clearBtn.addActionListener(e -> clearFields());
         backBtn.addActionListener(e -> this.dispose());
@@ -94,12 +100,7 @@ public class AdmissionManagementFrame extends JFrame {
         formPanel.add(btnPanel, g);
         add(formPanel, BorderLayout.WEST);
 
-        tableModel = new DefaultTableModel(new String[] { "ID", "Name", "Email", "Contact", "Course", "Status" }, 0) {
-            @Override
-            public boolean isCellEditable(int r, int c) {
-                return false;
-            }
-        };
+        tableModel = new DefaultTableModel(new String[] { "ID", "Name", "Course", "Status", "Docs" }, 0);
         requestTable = new JTable(tableModel);
         requestTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && requestTable.getSelectedRow() != -1)
@@ -116,10 +117,9 @@ public class AdmissionManagementFrame extends JFrame {
             return;
         idField.setText(tableModel.getValueAt(r, 0).toString());
         nameField.setText(tableModel.getValueAt(r, 1).toString());
-        emailField.setText(tableModel.getValueAt(r, 2).toString());
-        contactField.setText(tableModel.getValueAt(r, 3).toString());
-        courseField.setText(tableModel.getValueAt(r, 4).toString());
-        statusCombo.setSelectedItem(tableModel.getValueAt(r, 5).toString());
+        courseField.setText(tableModel.getValueAt(r, 2).toString());
+        statusCombo.setSelectedItem(tableModel.getValueAt(r, 3).toString());
+        docVerified.setSelected(tableModel.getValueAt(r, 4).toString().equals("Yes"));
     }
 
     private void clearFields() {
@@ -129,6 +129,7 @@ public class AdmissionManagementFrame extends JFrame {
         contactField.setText("");
         courseField.setText("");
         statusCombo.setSelectedIndex(0);
+        docVerified.setSelected(false);
         requestTable.clearSelection();
     }
 
@@ -140,8 +141,8 @@ public class AdmissionManagementFrame extends JFrame {
             while (rs.next()) {
                 tableModel.addRow(new Object[] {
                         rs.getInt("request_id"), rs.getString("full_name"),
-                        rs.getString("email"), rs.getString("contact"),
-                        rs.getString("course_interested"), rs.getString("status")
+                        rs.getString("course_applying"), rs.getString("status"),
+                        rs.getBoolean("documents_verified") ? "Yes" : "No"
                 });
             }
         } catch (SQLException e) {
@@ -149,60 +150,102 @@ public class AdmissionManagementFrame extends JFrame {
         }
     }
 
-    private void submitData() {
-        if (nameField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Full Name is required!");
+    private void finalizeAdmission() {
+        if (nameField.getText().isEmpty())
             return;
-        }
-        try (Connection conn = DBConnection.getConnection()) {
+        String status = (String) statusCombo.getSelectedItem();
+        boolean verified = docVerified.isSelected();
+        Connection conn = null;
+
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
             if (idField.getText().isEmpty()) {
-                // INSERT
-                String sql = "INSERT INTO admission_requests (full_name, email, contact, course_interested, status) VALUES (?, ?, ?, ?, ?)";
+                // INSERT Request
+                String sql = "INSERT INTO admission_requests (full_name, email, contact, course_applying, documents_verified, status, application_date) VALUES (?, ?, ?, ?, ?, ?, CURDATE())";
                 PreparedStatement pstmt = conn.prepareStatement(sql);
                 pstmt.setString(1, nameField.getText());
                 pstmt.setString(2, emailField.getText());
                 pstmt.setString(3, contactField.getText());
                 pstmt.setString(4, courseField.getText());
-                pstmt.setString(5, (String) statusCombo.getSelectedItem());
+                pstmt.setBoolean(5, verified);
+                pstmt.setString(6, status);
                 pstmt.executeUpdate();
             } else {
-                // UPDATE
-                String sql = "UPDATE admission_requests SET full_name=?, email=?, contact=?, course_interested=?, status=? WHERE request_id=?";
-                PreparedStatement pstmt = conn.prepareStatement(sql);
+                // UPDATE Request
+                String sql = "UPDATE admission_requests SET full_name=?, email=?, contact=?, course_applying=?, documents_verified=?, status=? WHERE request_id=?";
+                PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
                 pstmt.setString(1, nameField.getText());
                 pstmt.setString(2, emailField.getText());
                 pstmt.setString(3, contactField.getText());
                 pstmt.setString(4, courseField.getText());
-                pstmt.setString(5, (String) statusCombo.getSelectedItem());
-                pstmt.setInt(6, Integer.parseInt(idField.getText()));
+                pstmt.setBoolean(5, verified);
+                pstmt.setString(6, status);
+                pstmt.setInt(7, Integer.parseInt(idField.getText()));
                 pstmt.executeUpdate();
+
+                // AUTOMATIC ENROLLMENT LOGIC
+                if ("Approved".equals(status) && verified) {
+                    processEnrollment(conn, nameField.getText(), emailField.getText(), contactField.getText(),
+                            idField.getText());
+                }
             }
+            conn.commit();
             loadRequests();
             clearFields();
-            JOptionPane.showMessageDialog(this, "Request Saved!");
-        } catch (SQLException e) {
-            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Application Processed Successfully!");
+        } catch (Exception e) {
+            if (conn != null)
+                try {
+                    conn.rollback();
+                } catch (SQLException ex) {
+                }
+            JOptionPane.showMessageDialog(this, "Error: " + e.getMessage());
+        }
+    }
+
+    private void processEnrollment(Connection conn, String name, String email, String contact, String requestId)
+            throws SQLException {
+        // 1. Check if already enrolled to avoid duplicates
+        String checkSql = "SELECT student_id FROM students WHERE roll_number = ?";
+        String rollNo = "STU-" + requestId;
+        PreparedStatement checkPst = conn.prepareStatement(checkSql);
+        checkPst.setString(1, rollNo);
+        if (checkPst.executeQuery().next())
+            return; // Already enrolled
+
+        // 2. Create User account
+        String userSql = "INSERT INTO users (username, password, role, full_name, email, contact) VALUES (?, ?, 'Student', ?, ?, ?)";
+        PreparedStatement upst = conn.prepareStatement(userSql, Statement.RETURN_GENERATED_KEYS);
+        upst.setString(1, name.toLowerCase().replace(" ", "") + requestId);
+        upst.setString(2, "student123"); // Default password
+        upst.setString(3, name);
+        upst.setString(4, email);
+        upst.setString(5, contact);
+        upst.executeUpdate();
+
+        ResultSet rs = upst.getGeneratedKeys();
+        if (rs.next()) {
+            int userId = rs.getInt(1);
+            // 3. Create Student record
+            String studentSql = "INSERT INTO students (user_id, roll_number, current_semester) VALUES (?, ?, 1)";
+            PreparedStatement spst = conn.prepareStatement(studentSql);
+            spst.setInt(1, userId);
+            spst.setString(2, rollNo);
+            spst.executeUpdate();
         }
     }
 
     private void deleteRequest() {
-        if (idField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Select a record from the list to delete!");
+        if (idField.getText().isEmpty())
             return;
-        }
-        int confirm = JOptionPane.showConfirmDialog(this, "Delete this request completely?", "Confirm",
-                JOptionPane.YES_NO_OPTION);
-        if (confirm != JOptionPane.YES_OPTION)
-            return;
-
         try (Connection conn = DBConnection.getConnection()) {
-            String sql = "DELETE FROM admission_requests WHERE request_id=?";
-            PreparedStatement pstmt = conn.prepareStatement(sql);
+            PreparedStatement pstmt = conn.prepareStatement("DELETE FROM admission_requests WHERE request_id=?");
             pstmt.setInt(1, Integer.parseInt(idField.getText()));
             pstmt.executeUpdate();
             loadRequests();
             clearFields();
-            JOptionPane.showMessageDialog(this, "Record Deleted Successfully!");
         } catch (SQLException e) {
             e.printStackTrace();
         }

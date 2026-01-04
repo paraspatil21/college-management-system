@@ -7,27 +7,27 @@ import java.sql.*;
 import backend.DBConnection;
 
 public class LibraryManagementFrame extends JFrame {
-    private JTable inventoryTable;
-    private DefaultTableModel tableModel;
-    private JTextField rollNoField, nameField, bookNoField, feesField, startDateField, endDateField, idField;
+    private JTable inventoryTable, transactionTable;
+    private DefaultTableModel inventoryModel, transactionModel;
+    private JTextField bookNoField, rollNoField, feeField, idField, returnDateField;
 
     public LibraryManagementFrame() {
-        setTitle("Library Book Inventory - CMS Admin");
-        setSize(1100, 600);
+        setTitle("Integrated Library System - Module 9");
+        setSize(1200, 750);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
 
         JPanel topPanel = new JPanel();
-        topPanel.setBackground(new Color(60, 63, 65));
-        JLabel headerLabel = new JLabel("BOOK INVENTORY MANAGEMENT");
+        topPanel.setBackground(new Color(45, 52, 54));
+        JLabel headerLabel = new JLabel("LIBRARY INVENTORY & BOOK CIRCULATION");
         headerLabel.setForeground(Color.WHITE);
-        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
         topPanel.add(headerLabel);
         add(topPanel, BorderLayout.NORTH);
 
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setPreferredSize(new Dimension(350, 600));
-        formPanel.setBorder(BorderFactory.createTitledBorder("Inventory Entry"));
+        formPanel.setPreferredSize(new Dimension(380, 750));
+        formPanel.setBorder(BorderFactory.createTitledBorder("Circulation Desk"));
         GridBagConstraints g = new GridBagConstraints();
         g.fill = GridBagConstraints.HORIZONTAL;
         g.insets = new Insets(5, 15, 5, 15);
@@ -35,57 +35,37 @@ public class LibraryManagementFrame extends JFrame {
 
         int row = 0;
         g.gridy = row++;
-        formPanel.add(new JLabel("ID (for Update/Delete):"), g);
-        idField = new JTextField();
-        idField.setEditable(false);
-        g.gridy = row++;
-        formPanel.add(idField, g);
-
-        g.gridy = row++;
-        formPanel.add(new JLabel("Roll Number:"), g);
-        rollNoField = new JTextField();
-        g.gridy = row++;
-        formPanel.add(rollNoField, g);
-
-        g.gridy = row++;
-        formPanel.add(new JLabel("Student Name:"), g);
-        nameField = new JTextField();
-        g.gridy = row++;
-        formPanel.add(nameField, g);
-
-        g.gridy = row++;
-        formPanel.add(new JLabel("Book Number:"), g);
+        formPanel.add(new JLabel("Book Number/Code:"), g);
         bookNoField = new JTextField();
         g.gridy = row++;
         formPanel.add(bookNoField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Fees:"), g);
-        feesField = new JTextField();
+        formPanel.add(new JLabel("Student Roll Number:"), g);
+        rollNoField = new JTextField();
         g.gridy = row++;
-        formPanel.add(feesField, g);
+        formPanel.add(rollNoField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Start Date (YYYY-MM-DD):"), g);
-        startDateField = new JTextField();
+        formPanel.add(new JLabel("Returning Date (YYYY-MM-DD):"), g);
+        returnDateField = new JTextField();
         g.gridy = row++;
-        formPanel.add(startDateField, g);
+        formPanel.add(returnDateField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("End Date (YYYY-MM-DD):"), g);
-        endDateField = new JTextField();
+        formPanel.add(new JLabel("Library Late Fee (if any):"), g);
+        feeField = new JTextField("0.00");
         g.gridy = row++;
-        formPanel.add(endDateField, g);
+        formPanel.add(feeField, g);
 
-        // Updated Button Panel: Only Submit, Delete, Clear, Back
         JPanel btnPanel = new JPanel(new GridLayout(2, 2, 10, 10));
-        JButton submitBtn = new JButton("Submit");
-        JButton deleteBtn = new JButton("Delete");
+        JButton submitBtn = new JButton("Submit/Issue");
+        JButton deleteBtn = new JButton("Return/Delete");
         JButton clearBtn = new JButton("Clear");
         JButton backBtn = new JButton("Back");
 
-        submitBtn.addActionListener(e -> submitData());
-        deleteBtn.addActionListener(e -> deleteEntry());
+        submitBtn.addActionListener(e -> issueBook());
+        deleteBtn.addActionListener(e -> returnBook());
         clearBtn.addActionListener(e -> clearFields());
         backBtn.addActionListener(e -> this.dispose());
 
@@ -99,57 +79,44 @@ public class LibraryManagementFrame extends JFrame {
         formPanel.add(btnPanel, g);
         add(formPanel, BorderLayout.WEST);
 
-        tableModel = new DefaultTableModel(
-                new String[] { "ID", "Roll No", "Student Name", "Book No", "Fees", "Start Date", "End Date" }, 0) {
-            @Override
-            public boolean isCellEditable(int r, int c) {
-                return false;
-            }
-        };
-        inventoryTable = new JTable(tableModel);
-        inventoryTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && inventoryTable.getSelectedRow() != -1)
-                fillFields();
-        });
-        add(new JScrollPane(inventoryTable), BorderLayout.CENTER);
+        // Center split tables
+        JPanel centerPanel = new JPanel(new GridLayout(2, 1, 10, 10));
 
-        loadInventory();
-    }
+        inventoryModel = new DefaultTableModel(new String[] { "ID", "Book Code", "Title", "Author", "Qty" }, 0);
+        inventoryTable = new JTable(inventoryModel);
+        JScrollPane bookScroll = new JScrollPane(inventoryTable);
+        bookScroll.setBorder(BorderFactory.createTitledBorder("Search Books"));
+        centerPanel.add(bookScroll);
 
-    private void fillFields() {
-        int r = inventoryTable.getSelectedRow();
-        if (r == -1)
-            return;
-        idField.setText(tableModel.getValueAt(r, 0).toString());
-        rollNoField.setText(tableModel.getValueAt(r, 1).toString());
-        nameField.setText(tableModel.getValueAt(r, 2).toString());
-        bookNoField.setText(tableModel.getValueAt(r, 3).toString());
-        feesField.setText(tableModel.getValueAt(r, 4).toString());
-        startDateField.setText(tableModel.getValueAt(r, 5).toString());
-        endDateField.setText(tableModel.getValueAt(r, 6).toString());
+        transactionModel = new DefaultTableModel(
+                new String[] { "Roll No", "Student Name", "Book", "Issued", "Return By" }, 0);
+        transactionTable = new JTable(transactionModel);
+        JScrollPane transScroll = new JScrollPane(transactionTable);
+        transScroll.setBorder(BorderFactory.createTitledBorder("Currently Issued Books"));
+        centerPanel.add(transScroll);
+
+        add(centerPanel, BorderLayout.CENTER);
+
+        loadBooks();
+        loadTransactions();
     }
 
     private void clearFields() {
-        idField.setText("");
-        rollNoField.setText("");
-        nameField.setText("");
         bookNoField.setText("");
-        feesField.setText("");
-        startDateField.setText("");
-        endDateField.setText("");
-        inventoryTable.clearSelection();
+        rollNoField.setText("");
+        returnDateField.setText("");
+        feeField.setText("0.00");
     }
 
-    private void loadInventory() {
-        tableModel.setRowCount(0);
+    private void loadBooks() {
+        inventoryModel.setRowCount(0);
         try (Connection conn = DBConnection.getConnection();
                 Statement stmt = conn.createStatement();
-                ResultSet rs = stmt.executeQuery("SELECT * FROM library")) {
+                ResultSet rs = stmt.executeQuery("SELECT * FROM books")) {
             while (rs.next()) {
-                tableModel.addRow(new Object[] {
-                        rs.getInt("id"), rs.getString("roll_number"), rs.getString("student_name"),
-                        rs.getString("book_number"), rs.getBigDecimal("fees"),
-                        rs.getDate("start_date"), rs.getDate("end_date")
+                inventoryModel.addRow(new Object[] {
+                        rs.getInt("book_id"), rs.getString("book_number"),
+                        rs.getString("title"), rs.getString("author"), rs.getInt("available_qty")
                 });
             }
         } catch (SQLException e) {
@@ -157,62 +124,126 @@ public class LibraryManagementFrame extends JFrame {
         }
     }
 
-    private void submitData() {
-        if (rollNoField.getText().isEmpty() || nameField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Filling Roll No and Name is required!");
-            return;
-        }
-        try (Connection conn = DBConnection.getConnection()) {
-            if (idField.getText().isEmpty()) {
-                // INSERT NEW
-                String sql = "INSERT INTO library (roll_number, student_name, book_number, fees, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?)";
-                PreparedStatement pstmt = conn.prepareStatement(sql);
-                pstmt.setString(1, rollNoField.getText());
-                pstmt.setString(2, nameField.getText());
-                pstmt.setString(3, bookNoField.getText());
-                pstmt.setDouble(4, Double.parseDouble(feesField.getText()));
-                pstmt.setString(5, startDateField.getText());
-                pstmt.setString(6, endDateField.getText());
-                pstmt.executeUpdate();
-            } else {
-                // UPDATE EXISTING
-                String sql = "UPDATE library SET roll_number=?, student_name=?, book_number=?, fees=?, start_date=?, end_date=? WHERE id=?";
-                PreparedStatement pstmt = conn.prepareStatement(sql);
-                pstmt.setString(1, rollNoField.getText());
-                pstmt.setString(2, nameField.getText());
-                pstmt.setString(3, bookNoField.getText());
-                pstmt.setDouble(4, Double.parseDouble(feesField.getText()));
-                pstmt.setString(5, startDateField.getText());
-                pstmt.setString(6, endDateField.getText());
-                pstmt.setInt(7, Integer.parseInt(idField.getText()));
-                pstmt.executeUpdate();
+    private void loadTransactions() {
+        transactionModel.setRowCount(0);
+        try (Connection conn = DBConnection.getConnection();
+                Statement stmt = conn.createStatement();
+                ResultSet rs = stmt
+                        .executeQuery("SELECT s.roll_number, u.full_name, b.book_number, t.issue_date, t.return_date " +
+                                "FROM library_transactions t " +
+                                "JOIN students s ON t.student_id = s.student_id " +
+                                "JOIN users u ON s.user_id = u.id " +
+                                "JOIN books b ON t.book_id = b.book_id " +
+                                "WHERE t.status = 'Issued'")) {
+            while (rs.next()) {
+                transactionModel.addRow(new Object[] {
+                        rs.getString("roll_number"), rs.getString("full_name"),
+                        rs.getString("book_number"), rs.getDate("issue_date"), rs.getDate("return_date")
+                });
             }
-            loadInventory();
-            clearFields();
-            JOptionPane.showMessageDialog(this, "Data Saved Successfully!");
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Error: " + e.getMessage());
+        } catch (SQLException e) {
+            e.printStackTrace();
         }
     }
 
-    private void deleteEntry() {
-        if (idField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Select a student to delete from the list!");
-            return;
-        }
-        int confirm = JOptionPane.showConfirmDialog(this, "Delete this book record completely?", "Confirm",
-                JOptionPane.YES_NO_OPTION);
-        if (confirm != JOptionPane.YES_OPTION)
+    private void issueBook() {
+        String rollNo = rollNoField.getText();
+        String bookCode = bookNoField.getText();
+        if (rollNo.isEmpty() || bookCode.isEmpty())
             return;
 
-        try (Connection conn = DBConnection.getConnection()) {
-            PreparedStatement pstmt = conn.prepareStatement("DELETE FROM library WHERE id=?");
-            pstmt.setInt(1, Integer.parseInt(idField.getText()));
-            pstmt.executeUpdate();
-            loadInventory();
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            // 1. Find Student
+            int studentId = -1;
+            PreparedStatement pst1 = conn.prepareStatement("SELECT student_id FROM students WHERE roll_number = ?");
+            pst1.setString(1, rollNo);
+            ResultSet rs1 = pst1.executeQuery();
+            if (rs1.next())
+                studentId = rs1.getInt("student_id");
+            if (studentId == -1) {
+                JOptionPane.showMessageDialog(this, "No student data available");
+                return;
+            }
+
+            // 2. Find Book
+            int bookId = -1;
+            PreparedStatement pst2 = conn
+                    .prepareStatement("SELECT book_id, available_qty FROM books WHERE book_number = ?");
+            pst2.setString(1, bookCode);
+            ResultSet rs2 = pst2.executeQuery();
+            if (rs2.next()) {
+                if (rs2.getInt("available_qty") <= 0) {
+                    JOptionPane.showMessageDialog(this, "Book out of stock!");
+                    return;
+                }
+                bookId = rs2.getInt("book_id");
+            }
+            if (bookId == -1) {
+                JOptionPane.showMessageDialog(this, "Book Not Found!");
+                return;
+            }
+
+            // 3. Insert Transaction
+            String sql = "INSERT INTO library_transactions (student_id, book_id, issue_date, return_date, status) VALUES (?, ?, CURDATE(), ?, 'Issued')";
+            PreparedStatement pst3 = conn.prepareStatement(sql);
+            pst3.setInt(1, studentId);
+            pst3.setInt(2, bookId);
+            pst3.setString(3, returnDateField.getText());
+            pst3.executeUpdate();
+
+            // 4. Update Qty
+            conn.createStatement()
+                    .executeUpdate("UPDATE books SET available_qty = available_qty - 1 WHERE book_id = " + bookId);
+
+            conn.commit();
+            loadBooks();
+            loadTransactions();
             clearFields();
-            JOptionPane.showMessageDialog(this, "Record Deleted Successfully!");
-        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "ACID Transaction Successful: Book Issued.");
+        } catch (Exception e) {
+            if (conn != null)
+                try {
+                    conn.rollback();
+                } catch (Exception ex) {
+                }
+            JOptionPane.showMessageDialog(this, "Sync Error: " + e.getMessage());
+        }
+    }
+
+    private void returnBook() {
+        String rollNo = rollNoField.getText();
+        String bookCode = bookNoField.getText();
+        if (rollNo.isEmpty() || bookCode.isEmpty())
+            return;
+        try (Connection conn = DBConnection.getConnection()) {
+            PreparedStatement st = conn
+                    .prepareStatement("SELECT t.transaction_id, t.book_id FROM library_transactions t " +
+                            "JOIN students s ON t.student_id = s.student_id " +
+                            "JOIN books b ON t.book_id = b.book_id " +
+                            "WHERE s.roll_number = ? AND b.book_number = ? AND t.status = 'Issued'");
+            st.setString(1, rollNo);
+            st.setString(2, bookCode);
+            ResultSet rs = st.executeQuery();
+            if (rs.next()) {
+                int tId = rs.getInt("transaction_id");
+                int bId = rs.getInt("book_id");
+                conn.setAutoCommit(false);
+                conn.createStatement().executeUpdate(
+                        "UPDATE library_transactions SET status = 'Returned', actual_return_date = CURDATE(), late_fee = "
+                                + feeField.getText() + " WHERE transaction_id = " + tId);
+                conn.createStatement()
+                        .executeUpdate("UPDATE books SET available_qty = available_qty + 1 WHERE book_id = " + bId);
+                conn.commit();
+                loadBooks();
+                loadTransactions();
+                clearFields();
+                JOptionPane.showMessageDialog(this, "ACID Transaction Successful: Book Returned.");
+            }
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }

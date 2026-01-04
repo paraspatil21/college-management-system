@@ -14,22 +14,22 @@ public class UserManagementFrame extends JFrame {
     private JComboBox<String> roleCombo;
 
     public UserManagementFrame() {
-        setTitle("User Management - CMS Admin");
-        setSize(1000, 600);
+        setTitle("User & Stakeholder Management - CMS");
+        setSize(1100, 650);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
 
         JPanel topPanel = new JPanel();
-        topPanel.setBackground(new Color(60, 63, 65));
-        JLabel headerLabel = new JLabel("USER MANAGEMENT");
+        topPanel.setBackground(new Color(45, 52, 54));
+        JLabel headerLabel = new JLabel("USER & ROLE CONTROL PANEL");
         headerLabel.setForeground(Color.WHITE);
-        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        headerLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
         topPanel.add(headerLabel);
         add(topPanel, BorderLayout.NORTH);
 
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setPreferredSize(new Dimension(350, 600));
-        formPanel.setBorder(BorderFactory.createTitledBorder("User Details"));
+        formPanel.setPreferredSize(new Dimension(350, 650));
+        formPanel.setBorder(BorderFactory.createTitledBorder("User Credentials & Role"));
         GridBagConstraints g = new GridBagConstraints();
         g.fill = GridBagConstraints.HORIZONTAL;
         g.insets = new Insets(5, 15, 5, 15);
@@ -37,7 +37,7 @@ public class UserManagementFrame extends JFrame {
 
         int row = 0;
         g.gridy = row++;
-        formPanel.add(new JLabel("User ID (Read Only):"), g);
+        formPanel.add(new JLabel("User ID (System):"), g);
         idField = new JTextField();
         idField.setEditable(false);
         g.gridy = row++;
@@ -62,24 +62,24 @@ public class UserManagementFrame extends JFrame {
         formPanel.add(nameField, g);
 
         g.gridy = row++;
+        formPanel.add(new JLabel("Role:"), g);
+        roleCombo = new JComboBox<>(new String[] { "Admin", "Faculty", "Student", "HOD" });
+        g.gridy = row++;
+        formPanel.add(roleCombo, g);
+
+        g.gridy = row++;
         formPanel.add(new JLabel("Email:"), g);
         emailField = new JTextField();
         g.gridy = row++;
         formPanel.add(emailField, g);
 
         g.gridy = row++;
-        formPanel.add(new JLabel("Contact:"), g);
+        formPanel.add(new JLabel("Contact No:"), g);
         contactField = new JTextField();
         g.gridy = row++;
         formPanel.add(contactField, g);
 
-        g.gridy = row++;
-        formPanel.add(new JLabel("Role:"), g);
-        roleCombo = new JComboBox<>(new String[] { "Admin", "Faculty", "Student", "HOD" });
-        g.gridy = row++;
-        formPanel.add(roleCombo, g);
-
-        // Updated Button Panel: Only Submit, Delete, Clear, Back
+        // 4 Button Panel
         JPanel btnPanel = new JPanel(new GridLayout(2, 2, 10, 10));
         JButton submitBtn = new JButton("Submit");
         JButton deleteBtn = new JButton("Delete");
@@ -101,12 +101,7 @@ public class UserManagementFrame extends JFrame {
         formPanel.add(btnPanel, g);
         add(formPanel, BorderLayout.WEST);
 
-        tableModel = new DefaultTableModel(new String[] { "ID", "Username", "Role", "Name", "Email" }, 0) {
-            @Override
-            public boolean isCellEditable(int r, int c) {
-                return false;
-            }
-        };
+        tableModel = new DefaultTableModel(new String[] { "ID", "Username", "Role", "Full Name", "Email" }, 0);
         userTable = new JTable(tableModel);
         userTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && userTable.getSelectedRow() != -1)
@@ -126,7 +121,6 @@ public class UserManagementFrame extends JFrame {
         roleCombo.setSelectedItem(tableModel.getValueAt(r, 2).toString());
         nameField.setText(tableModel.getValueAt(r, 3).toString());
         emailField.setText(tableModel.getValueAt(r, 4).toString());
-        // Skip password and contact for table selection for security/simplicity
     }
 
     private void clearFields() {
@@ -148,8 +142,7 @@ public class UserManagementFrame extends JFrame {
             while (rs.next()) {
                 tableModel.addRow(new Object[] {
                         rs.getInt("id"), rs.getString("username"),
-                        rs.getString("role"), rs.getString("full_name"),
-                        rs.getString("email")
+                        rs.getString("role"), rs.getString("full_name"), rs.getString("email")
                 });
             }
         } catch (SQLException e) {
@@ -158,59 +151,53 @@ public class UserManagementFrame extends JFrame {
     }
 
     private void submitData() {
-        if (userField.getText().isEmpty() || nameField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Username and Name are required!");
+        if (userField.getText().isEmpty()
+                || (idField.getText().isEmpty() && new String(passField.getPassword()).isEmpty())) {
+            JOptionPane.showMessageDialog(this, "Required fields are missing!");
             return;
         }
         try (Connection conn = DBConnection.getConnection()) {
             if (idField.getText().isEmpty()) {
-                // INSERT
-                String sql = "INSERT INTO users (username, password, role, full_name, contact, email) VALUES (?, ?, ?, ?, ?, ?)";
+                String sql = "INSERT INTO users (username, password, role, full_name, email, contact) VALUES (?, ?, ?, ?, ?, ?)";
                 PreparedStatement pstmt = conn.prepareStatement(sql);
                 pstmt.setString(1, userField.getText());
                 pstmt.setString(2, new String(passField.getPassword()));
                 pstmt.setString(3, (String) roleCombo.getSelectedItem());
                 pstmt.setString(4, nameField.getText());
-                pstmt.setString(5, contactField.getText());
-                pstmt.setString(6, emailField.getText());
+                pstmt.setString(5, emailField.getText());
+                pstmt.setString(6, contactField.getText());
                 pstmt.executeUpdate();
             } else {
-                // UPDATE
-                String sql = "UPDATE users SET username=?, role=?, full_name=?, contact=?, email=? WHERE id=?";
+                String sql = "UPDATE users SET username=?, role=?, full_name=?, email=?, contact=? WHERE id=?";
                 PreparedStatement pstmt = conn.prepareStatement(sql);
                 pstmt.setString(1, userField.getText());
                 pstmt.setString(2, (String) roleCombo.getSelectedItem());
                 pstmt.setString(3, nameField.getText());
-                pstmt.setString(4, contactField.getText());
-                pstmt.setString(5, emailField.getText());
+                pstmt.setString(4, emailField.getText());
+                pstmt.setString(5, contactField.getText());
                 pstmt.setInt(6, Integer.parseInt(idField.getText()));
                 pstmt.executeUpdate();
             }
             loadUserData();
             clearFields();
-            JOptionPane.showMessageDialog(this, "User Saved!");
+            JOptionPane.showMessageDialog(this, "Success!");
         } catch (SQLException e) {
-            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Error: " + e.getMessage());
         }
     }
 
     private void deleteUser() {
-        if (idField.getText().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Select a user from the list to delete!");
+        if (idField.getText().isEmpty())
             return;
-        }
-        int confirm = JOptionPane.showConfirmDialog(this, "Are you sure you want to delete this user?", "Confirm",
-                JOptionPane.YES_NO_OPTION);
+        int confirm = JOptionPane.showConfirmDialog(this, "Delete user?", "Confirm", JOptionPane.YES_NO_OPTION);
         if (confirm != JOptionPane.YES_OPTION)
             return;
-
         try (Connection conn = DBConnection.getConnection()) {
             PreparedStatement pstmt = conn.prepareStatement("DELETE FROM users WHERE id=?");
             pstmt.setInt(1, Integer.parseInt(idField.getText()));
             pstmt.executeUpdate();
             loadUserData();
             clearFields();
-            JOptionPane.showMessageDialog(this, "User Deleted!");
         } catch (SQLException e) {
             e.printStackTrace();
         }
